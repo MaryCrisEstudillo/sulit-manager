@@ -87,7 +87,7 @@ button.danger { background: var(--danger); color: #fff; font-weight: 600; }
 button.soft { background: var(--soft); color: var(--link); font-weight: 600; }
 button.brown { background: var(--brown); color: #fff; font-weight: 600; }
 button.plain { color: var(--link); font-weight: 600; }
-button.brown-text, button.plain.brown-text, button.wide.brown-text { color: var(--brown-text); }
+button.plain.brown-text, button.wide.brown-text { color: var(--brown-text); }
 button.link { background: none; color: var(--link); padding: 0; }
 button.link.center { display: block; width: 100%; font-weight: 600; margin-top: 4px; }
 button.block { width: 100%; min-height: 52px; font-size: 1rem; }
@@ -347,10 +347,6 @@ dialog { width: min(340px, calc(100vw - 40px)); padding: 20px 16px 16px; border:
 dialog::backdrop { background: rgba(0,0,0,.5); }
 dialog p { margin: 0 4px 18px; font-size: 1rem; text-align: center; overflow-wrap: anywhere; }
 button.cancel { background: var(--grey-soft); font-weight: 600; }
-
-/* Test version only */
-.demo { margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: var(--soft); font-size: .88rem; }
-.demo .link { min-height: 40px; margin-right: 18px; font-weight: 600; }
 
 /* Very small phones */
 @media (max-width: 359px) {

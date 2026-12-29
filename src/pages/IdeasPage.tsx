@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import ListItem from '../components/ListItem';
 import ProductsHeader from '../components/ProductsHeader';
 import SearchBox from '../components/SearchBox';
 import { db } from '../db';
+import { categoryNames, nameIn } from '../lib/categories';
 import { matches } from '../lib/search';
 import { formatDate, isoFromTs } from '../lib/time';
 import { useRemembered } from '../lib/useRemembered';
@@ -11,11 +13,11 @@ export default function IdeasPage({ nav }: { nav: Nav }) {
   const [query, setQuery] = useRemembered('ideas.query', '');
   const data = useLiveQuery(async () => {
     const [ideas, categories] = await Promise.all([db.ideas.orderBy('createdAt').reverse().toArray(), db.categories.toArray()]);
-    return { ideas, names: new Map(categories.map((c) => [c.id!, c.name])) };
+    return { ideas, names: categoryNames(categories) };
   }, []);
   if (!data) return null;
 
-  const categoryOf = (id: number | null) => data.names.get(id ?? 0) ?? '';
+  const categoryOf = (id: number | null) => nameIn(data.names, id);
   const shown = data.ideas.filter((i) => matches(query, i.title, i.notes, categoryOf(i.categoryId)));
 
   return (
@@ -33,20 +35,12 @@ export default function IdeasPage({ nav }: { nav: Nav }) {
               <p className="caption">Newest first. Tap one to edit it or make it a product.</p>
               <ul className="list">
                 {shown.map((i) => (
-                  <li key={i.id}>
-                    <button type="button" onClick={() => nav.go({ name: 'ideaForm', id: i.id })}>
-                      <span className="main">
-                        <span className="name">{i.title}</span>
-                        {i.notes && <span className="notes">{i.notes}</span>}
-                        <span className="sub">
-                          {categoryOf(i.categoryId) && `${categoryOf(i.categoryId)} · `}Added {formatDate(isoFromTs(i.createdAt))}
-                        </span>
-                      </span>
-                      <span className="chevron" aria-hidden="true">
-                        ›
-                      </span>
-                    </button>
-                  </li>
+                  <ListItem key={i.id} name={i.title} onClick={() => nav.go({ name: 'ideaForm', id: i.id })}>
+                    {i.notes && <span className="notes">{i.notes}</span>}
+                    <span className="sub">
+                      {categoryOf(i.categoryId) && `${categoryOf(i.categoryId)} · `}Added {formatDate(isoFromTs(i.createdAt))}
+                    </span>
+                  </ListItem>
                 ))}
               </ul>
             </>

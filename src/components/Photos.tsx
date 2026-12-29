@@ -2,11 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_PHOTOS } from '../db';
 import { tell } from '../lib/dialog';
 import { compressImage } from '../lib/images';
-
-export interface PhotoItem {
-  key: string; // stable key: "db-<id>" for saved photos, "new-<n>" for unsaved
-  blob: Blob;
-}
+import type { PhotoItem } from '../lib/photos';
 
 /** Object URLs for blobs, revoked automatically. */
 function useObjectUrls(blobs: Blob[]) {
@@ -20,7 +16,18 @@ function useObjectUrls(blobs: Blob[]) {
 }
 
 /* ---------- Form: pick up to 4 photos ---------- */
-export function PhotoPicker({
+export function PhotosField(props: { items: PhotoItem[]; onChange: (items: PhotoItem[]) => void }) {
+  return (
+    <div className="field">
+      <span>
+        Photos <small>(optional, up to {MAX_PHOTOS})</small>
+      </span>
+      <PhotoPicker {...props} />
+    </div>
+  );
+}
+
+function PhotoPicker({
   items,
   onChange,
 }: {

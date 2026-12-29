@@ -1,14 +1,19 @@
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Choices, MoneyInput, Stepper, Summary } from '../components/Fields';
+import CategoryOptions from '../components/CategoryOptions';
+import { Choices, MoneyInput, SaveButton, Stepper, Summary } from '../components/Fields';
 import Header from '../components/Header';
-import { PhotoPicker, type PhotoItem } from '../components/Photos';
+import Missing from '../components/Missing';
+import { PhotosField } from '../components/Photos';
 import { PRODUCT_TYPES, db, type Category, type Idea, type IdeaPhoto, type Photo, type Product, type ProductType } from '../db';
-import { tell } from '../lib/dialog';
+import { loadCategories } from '../lib/categories';
 import { MARKUPS, defaultMarkup, markupOf, peso, suggestPrice, toInput, toNumber, totalExpense } from '../lib/money';
+import { copiedItems, photoChanges, savedItems } from '../lib/photos';
 import { saveCategory, saveProduct } from '../lib/records';
 import { minimumPercent } from '../lib/reports';
+import { cleanDigits, sameText } from '../lib/text';
 import { currentMonth } from '../lib/time';
+import { useSaving } from '../lib/useSaving';
 import type { Nav } from '../nav';
 
 const NEW = 'new';
@@ -38,7 +43,7 @@ export default function ProductFormPage({
     const [product, photos, categories, min, idea, ideaPhotos] = await Promise.all([
       id ? db.products.get(id) : undefined,
       id ? db.photos.where({ productId: id }).sortBy('createdAt') : [],
-      db.categories.orderBy('name').toArray(),
+      loadCategories(),
       minimumPercent(currentMonth()),
       ideaId ? db.ideas.get(ideaId) : undefined,
       ideaId ? db.ideaPhotos.where({ ideaId }).sortBy('createdAt') : [],
@@ -47,12 +52,7 @@ export default function ProductFormPage({
   }, [id, ideaId]);
   if (!data) return null;
   if (id && !data.product) {
-    return (
-      <>
-        <Header back="Back" onBack={nav.back} />
-        <p className="empty">This product was deleted.</p>
-      </>
-    );
+    return <Missing text="This product was deleted." onBack={nav.back} />;
   }
   return <ProductForm id={id} categoryId={categoryId} nav={nav} {...data} />;
 }
@@ -84,11 +84,8 @@ function ProductForm({
   const [markup, setMarkup] = useState<string | null>(product?.markup === undefined ? null : String(product.markup));
   const [sell, setSell] = useState(toInput(product?.sellPrice ?? 0));
   const [stock, setStock] = useState(String(product?.stock ?? 0));
-  const [photos, setPhotos] = useState<PhotoItem[]>(() => [
-    ...savedPhotos.map((p) => ({ key: `db-${p.id}`, blob: p.blob })),
-    ...ideaPhotos.map((p) => ({ key: `new-idea-${p.id}`, blob: p.blob })), // copied to the product on save
-  ]);
-  const [saving, setSaving] = useState(false);
+  const [photos, setPhotos] = useState(() => [...savedItems(savedPhotos), ...copiedItems(ideaPhotos)]);
+  const [saving, save] = useSaving();
 
   const expenses = rows
     .map((r) => ({ name: r.name.trim() || 'Other', amount: toNumber(r.amount) }))
@@ -100,17 +97,15 @@ function ProductForm({
   const setRow = (key: number, change: { name?: string; amount?: string }) =>
     setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
-  async function onSubmit(e: React.FormEvent) {
+  function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim() || saving) return;
-    setSaving(true);
-    try {
+    if (!title.trim()) return;
+    void save(async () => {
       let chosen: number | null = Number(category) || null;
       if (category === NEW && newCategory.trim()) {
-        const same = categories.find((c) => c.name.toLowerCase() === newCategory.trim().toLowerCase());
+        const same = categories.find((c) => sameText(c.name, newCategory));
         chosen = same?.id ?? (await saveCategory(undefined, newCategory));
       }
-      const keep = new Set(photos.map((p) => p.key));
       const savedId = await saveProduct(
         id,
         {
@@ -125,18 +120,12 @@ function ProductForm({
           markup: markup ? Number(markup) : undefined,
           stock: Number(stock) || 0,
         },
-        {
-          removeIds: savedPhotos.filter((p) => !keep.has(`db-${p.id}`)).map((p) => p.id!),
-          add: photos.filter((p) => p.key.startsWith('new-')).map((p) => p.blob),
-        },
+        photoChanges(savedPhotos, photos),
         idea?.id,
       );
       if (id) nav.back();
       else nav.replace({ name: 'product', id: savedId });
-    } catch (err) {
-      void tell('Could not save: ' + (err as Error).message);
-      setSaving(false);
-    }
+    });
   }
 
   return (
@@ -153,11 +142,7 @@ function ProductForm({
           Category
           <select value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">Choose a category</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            <CategoryOptions categories={categories} />
             <option value={NEW}>+ New category…</option>
           </select>
         </label>
@@ -250,16 +235,9 @@ function ProductForm({
 
         <Stepper label="Available pcs" value={stock} onChange={setStock} min={0} />
 
-        <div className="field">
-          <span>
-            Photos <small>(optional, up to 4)</small>
-          </span>
-          <PhotoPicker items={photos} onChange={setPhotos} />
-        </div>
+        <PhotosField items={photos} onChange={setPhotos} />
 
-        <button className="primary block" type="submit" disabled={saving}>
-          {saving ? 'Saving…' : id ? 'Save changes' : 'Create product'}
-        </button>
+        <SaveButton saving={saving} editing={Boolean(id)} create="Create product" />
       </form>
     </>
   );
@@ -310,7 +288,7 @@ function PriceHelper({
             autoComplete="off"
             aria-label="Percent to add"
             value={total > 0 || markup !== null ? shown : ''}
-            onChange={(e) => onMarkup(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            onChange={(e) => onMarkup(cleanDigits(e.target.value, 4))}
           />
           <span aria-hidden="true">%</span>
         </span>

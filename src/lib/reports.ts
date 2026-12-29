@@ -1,9 +1,9 @@
 /* Monthly numbers. Net profit = sales − item expenses − seller fees − other expenses. */
-import { NO_CATEGORY, SOLD_ON, db, type Damage, type Expense, type Sale } from '../db';
+import { NO_CATEGORY, SOLD_ON, db, type Damage, type Expense, type Sale, type SoldOn } from '../db';
 import { round2 } from './money';
 import { addMonths, monthOf } from './time';
 
-export interface Totals {
+interface Totals {
   pcs: number;
   sales: number;
   itemExpenses: number;
@@ -26,11 +26,9 @@ export const damageLoss = (d: Pick<Damage, 'qty' | 'lossEach'>) => round2(d.qty 
 
 const sum = <T>(rows: T[], value: (row: T) => number) => round2(rows.reduce((t, r) => t + value(r), 0));
 
-const inMonths = (from: string, to = from) => [`${from}-01`, `${to}-31`] as const;
-
-function totalsOf(sales: Sale[]): Totals {
+export function totalsOf(sales: Sale[]): Totals {
   return {
-    pcs: sales.reduce((t, s) => t + s.qty, 0),
+    pcs: sum(sales, (s) => s.qty),
     sales: sum(sales, saleTotal),
     itemExpenses: sum(sales, saleCost),
     fees: sum(sales, (s) => s.fees),
@@ -40,6 +38,7 @@ function totalsOf(sales: Sale[]): Totals {
 const otherTotal = (expenses: Expense[], damages: Damage[]) =>
   round2(sum(expenses, (e) => e.amount) + sum(damages, damageLoss));
 
+/** Profit left after `other` costs too. With 0: after item expenses and seller fees only. */
 const netOf = (t: Totals, other: number) => round2(t.sales - t.itemExpenses - t.fees - other);
 
 function groupBy(sales: Sale[], nameOf: (s: Sale) => string): Group[] {
@@ -48,20 +47,18 @@ function groupBy(sales: Sale[], nameOf: (s: Sale) => string): Group[] {
     const name = nameOf(s);
     groups.set(name, [...(groups.get(name) ?? []), s]);
   }
-  return [...groups].map(([name, rows]) => ({
-    name,
-    pcs: rows.reduce((t, s) => t + s.qty, 0),
-    sales: sum(rows, saleTotal),
-    profit: sum(rows, saleProfit),
-  }));
+  return [...groups].map(([name, rows]) => {
+    const t = totalsOf(rows);
+    return { name, pcs: t.pcs, sales: t.sales, profit: netOf(t, 0) };
+  });
 }
 
 const between = (from: string, to = from) => {
-  const [a, b] = inMonths(from, to);
+  const range = [`${from}-01`, `${to}-31`, true, true] as const;
   return Promise.all([
-    db.sales.where('date').between(a, b, true, true).toArray(),
-    db.expenses.where('date').between(a, b, true, true).toArray(),
-    db.damages.where('date').between(a, b, true, true).toArray(),
+    db.sales.where('date').between(...range).toArray(),
+    db.expenses.where('date').between(...range).toArray(),
+    db.damages.where('date').between(...range).toArray(),
   ]);
 };
 
@@ -79,10 +76,10 @@ export async function monthReport(month: string) {
     other,
     allExpenses: round2(totals.itemExpenses + totals.fees + other),
     net: netOf(totals, other),
-    salesProfit: round2(totals.sales - totals.itemExpenses - totals.fees),
+    salesProfit: netOf(totals, 0),
     byCategory: groupBy(sales, (s) => s.category || NO_CATEGORY).sort((a, b) => b.sales - a.sales),
     bySoldOn: groupBy(sales, (s) => s.soldOn).sort(
-      (a, b) => SOLD_ON.findIndex((x) => x === a.name) - SOLD_ON.findIndex((x) => x === b.name),
+      (a, b) => SOLD_ON.indexOf(a.name as SoldOn) - SOLD_ON.indexOf(b.name as SoldOn),
     ),
     saleRows: sales.sort(newestFirst),
     otherRows: [
@@ -113,7 +110,7 @@ export async function allMonths(current: string) {
   return {
     months,
     total: {
-      pcs: months.reduce((t, m) => t + m.pcs, 0),
+      pcs: sum(months, (m) => m.pcs),
       sales: sum(months, (m) => m.sales),
       net: sum(months, (m) => m.net),
     },
@@ -121,7 +118,7 @@ export async function allMonths(current: string) {
 }
 
 /** Fewer pcs than this in the last 3 months says too little about the real costs. */
-export const MIN_PCS_FOR_PERCENT = 10;
+const MIN_PCS_FOR_PERCENT = 10;
 
 /**
  * The least percent to add to an item's total expense so prices also cover electricity, ink,

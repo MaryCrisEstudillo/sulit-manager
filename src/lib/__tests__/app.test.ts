@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { STARTER_CATEGORIES, db, settingKeys, type SoldOn } from '../../db';
 import { backupReminder, buildBackup, importJSON, snoozeBackupReminder } from '../backup';
+import { loadCategories } from '../categories';
 import { cleanMoney, defaultMarkup, markupOf, peso, profitEach, suggestPrice, toNumber, totalExpense } from '../money';
 import {
   deleteCategory,
@@ -19,6 +20,7 @@ import {
 } from '../records';
 import { allMonths, minimumPercent, monthReport } from '../reports';
 import { matches, matchesProduct } from '../search';
+import { compareText, sameText } from '../text';
 import { addMonths } from '../time';
 
 const noPhotos = { removeIds: [], add: [] };
@@ -144,6 +146,11 @@ describe('sales and stock', () => {
 });
 
 describe('categories', () => {
+  it('sorts A to Z, small first letters included', async () => {
+    for (const name of ['Wall clocks', 'stickers', 'Pens']) await saveCategory(undefined, name);
+    expect((await loadCategories()).map((c) => c.name)).toEqual(['Pens', 'stickers', 'Wall clocks']);
+  });
+
   it('rejects empty and duplicate names', async () => {
     await saveCategory(undefined, 'Pens');
     await expect(saveCategory(undefined, ' pens ')).rejects.toThrow('already have');
@@ -312,6 +319,12 @@ it('search looks in every field, words in any order', () => {
   for (const q of ['', '  ', 'pen', 'METAL pen', 'pens', 'barrel', 'custom', 'engrav']) expect(matchesProduct(q, p, 'Pens')).toBe(true);
   for (const q of ['wood', 'pen wood', 'handmade']) expect(matchesProduct(q, p, 'Pens')).toBe(false);
   expect(matches('10 cm', 'Coaster', '10 cm round')).toBe(true);
+});
+
+it('compares text without caring about capitals', () => {
+  expect(['Wall clocks', 'stickers', 'Pens', 'bags'].sort(compareText)).toEqual(['bags', 'Pens', 'stickers', 'Wall clocks']);
+  expect(sameText('Pens', ' pens ')).toBe(true);
+  expect(sameText('Pens', 'Pen')).toBe(false);
 });
 
 it('starts with her own categories', () => {

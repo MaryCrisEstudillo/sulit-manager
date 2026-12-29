@@ -2,6 +2,7 @@
  * Creating, editing and deleting records. Everything that touches stock runs in one
  * transaction, so the available pcs can never go out of step with the sales list.
  */
+import type { Table } from 'dexie';
 import {
   NO_CATEGORY,
   db,
@@ -12,6 +13,7 @@ import {
   type Sale,
 } from '../db';
 import { totalExpense } from './money';
+import { sameText } from './text';
 
 export type ProductFields = Omit<Product, 'id' | 'createdAt' | 'updatedAt'>;
 export type IdeaFields = Omit<Idea, 'id' | 'createdAt'>;
@@ -26,16 +28,14 @@ export interface PhotoChanges {
 
 /* ---------- categories ---------- */
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** Create (id undefined) or rename a category. Returns its id. Throws if the name is empty or taken. */
 export function saveCategory(id: number | undefined, input: string) {
   const name = input.trim();
   return db.transaction('rw', [db.categories, db.sales, db.damages], async () => {
     if (!name) throw new Error('Type a category name.');
-    if (sameName(name, NO_CATEGORY)) throw new Error('Please use another name.');
+    if (sameText(name, NO_CATEGORY)) throw new Error('Please use another name.');
     const all = await db.categories.toArray();
-    if (all.some((c) => c.id !== id && sameName(c.name, name))) throw new Error(`You already have “${name}”.`);
+    if (all.some((c) => c.id !== id && sameText(c.name, name))) throw new Error(`You already have “${name}”.`);
     if (!id) return db.categories.add({ name, createdAt: Date.now() });
 
     const old = all.find((c) => c.id === id);
@@ -58,6 +58,19 @@ export function deleteCategory(id: number) {
   });
 }
 
+/* ---------- photos ---------- */
+
+/** Delete and add photos of one product or idea. Call inside a transaction that includes `table`. */
+async function savePhotos<Owner extends object>(
+  table: Table<Owner & { blob: Blob; createdAt: number }, number>,
+  { removeIds, add }: PhotoChanges,
+  owner: Owner,
+) {
+  const now = Date.now();
+  await table.bulkDelete(removeIds);
+  await table.bulkAdd(add.map((blob, i) => ({ ...owner, blob, createdAt: now + i })));
+}
+
 /* ---------- products ---------- */
 
 /**
@@ -73,10 +86,7 @@ export function saveProduct(id: number | undefined, fields: ProductFields, photo
     } else {
       productId = await db.products.add({ ...fields, createdAt: now, updatedAt: now });
     }
-    if (photos.removeIds.length) await db.photos.bulkDelete(photos.removeIds);
-    if (photos.add.length) {
-      await db.photos.bulkAdd(photos.add.map((blob, i) => ({ productId, blob, createdAt: now + i })));
-    }
+    await savePhotos(db.photos, photos, { productId });
     if (fromIdea) await deleteIdea(fromIdea);
     return productId;
   });
@@ -95,14 +105,10 @@ export function deleteProduct(id: number) {
 /** Create (id undefined) or update an idea and its photos. Returns the idea's id. */
 export function saveIdea(id: number | undefined, fields: IdeaFields, photos: PhotoChanges) {
   return db.transaction('rw', [db.ideas, db.ideaPhotos], async () => {
-    const now = Date.now();
     let ideaId = id;
     if (ideaId) await db.ideas.update(ideaId, fields);
-    else ideaId = await db.ideas.add({ ...fields, createdAt: now });
-    if (photos.removeIds.length) await db.ideaPhotos.bulkDelete(photos.removeIds);
-    if (photos.add.length) {
-      await db.ideaPhotos.bulkAdd(photos.add.map((blob, i) => ({ ideaId, blob, createdAt: now + i })));
-    }
+    else ideaId = await db.ideas.add({ ...fields, createdAt: Date.now() });
+    await savePhotos(db.ideaPhotos, photos, { ideaId });
     return ideaId;
   });
 }
@@ -114,7 +120,7 @@ export function deleteIdea(id: number) {
   });
 }
 
-/* ---------- stock (call inside a transaction that includes db.products) ---------- */
+/* ---------- stock (returnStock and takeStock need a transaction that includes db.products) ---------- */
 
 async function returnStock(productId: number, pcs: number) {
   if (pcs > 0) await db.products.where({ id: productId }).modify((p) => void (p.stock += pcs));
@@ -126,6 +132,16 @@ async function takeStock(product: Product | undefined, pcs: number) {
   const taken = Math.min(product.stock, pcs);
   if (taken > 0) await db.products.update(product.id!, { stock: product.stock - taken });
   return taken;
+}
+
+/** Delete a sale or damaged record and put its pcs back in stock. Runs its own transaction. */
+function deleteAndRestock<T extends Sale | Damage>(table: Table<T, number>, id: number) {
+  return db.transaction('rw', [table, db.products], async () => {
+    const row = await table.get(id);
+    if (!row) return;
+    await returnStock(row.productId, row.stockTaken);
+    await table.delete(id);
+  });
 }
 
 async function categoryName(id: number | null) {
@@ -162,15 +178,7 @@ export function saveSale(id: number | undefined, fields: SaleFields) {
   });
 }
 
-/** Delete a sale and put its pcs back in stock. */
-export function deleteSale(id: number) {
-  return db.transaction('rw', [db.sales, db.products], async () => {
-    const sale = await db.sales.get(id);
-    if (!sale) return;
-    await returnStock(sale.productId, sale.stockTaken);
-    await db.sales.delete(id);
-  });
-}
+export const deleteSale = (id: number) => deleteAndRestock(db.sales, id);
 
 /* ---------- damaged pcs ---------- */
 
@@ -197,15 +205,7 @@ export function saveDamage(id: number | undefined, fields: DamageFields) {
   });
 }
 
-/** Delete a damaged record and put its pcs back in stock. */
-export function deleteDamage(id: number) {
-  return db.transaction('rw', [db.damages, db.products], async () => {
-    const damage = await db.damages.get(id);
-    if (!damage) return;
-    await returnStock(damage.productId, damage.stockTaken);
-    await db.damages.delete(id);
-  });
-}
+export const deleteDamage = (id: number) => deleteAndRestock(db.damages, id);
 
 /* ---------- other expenses ---------- */
 

@@ -1,68 +1,41 @@
-import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import CategoryNameForm from '../components/CategoryNameForm';
+import ListItem from '../components/ListItem';
 import { NO_CATEGORY, db, type Product } from '../db';
+import { loadCategories, totalStock } from '../lib/categories';
 import { saveCategory } from '../lib/records';
+import { countOf } from '../lib/text';
 import type { Nav } from '../nav';
 
 export default function CategoriesPage({ nav }: { nav: Nav }) {
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
   const data = useLiveQuery(async () => {
-    const [categories, products] = await Promise.all([db.categories.toArray(), db.products.toArray()]);
-    return { categories: categories.sort((a, b) => a.name.localeCompare(b.name)), products };
+    const [categories, products] = await Promise.all([loadCategories(), db.products.toArray()]);
+    return { categories, products };
   }, []);
   if (!data) return null;
   const { categories, products } = data;
   const loose = products.filter((p) => !p.categoryId);
-
-  async function onAdd(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      await saveCategory(undefined, draft);
-      setDraft('');
-      setError('');
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
 
   return (
     <>
       <header className="bar">
         <h1>Categories</h1>
       </header>
-      <form className="add-row" onSubmit={onAdd}>
-        <input
-          aria-label="New category name"
-          placeholder="New category, e.g. Stickers"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setError('');
-          }}
-        />
-        <button type="submit" className="primary">
-          + Add
-        </button>
-      </form>
-      {error && <p className="error">{error}</p>}
+      <CategoryNameForm
+        label="New category name"
+        button="+ Add"
+        placeholder="New category, e.g. Stickers"
+        onSave={(name) => saveCategory(undefined, name)}
+      />
       {categories.length === 0 ? (
         <p className="empty">No categories yet. Add one above.</p>
       ) : (
         <>
           <ul className="list">
             {categories.map((c) => (
-              <li key={c.id}>
-                <button type="button" onClick={() => nav.go({ name: 'category', id: c.id! })}>
-                  <span className="main">
-                    <span className="name">{c.name}</span>
-                    <span className="sub">{describe(products.filter((p) => p.categoryId === c.id))}</span>
-                  </span>
-                  <span className="chevron" aria-hidden="true">
-                    ›
-                  </span>
-                </button>
-              </li>
+              <ListItem key={c.id} name={c.name} onClick={() => nav.go({ name: 'category', id: c.id! })}>
+                <span className="sub">{describe(products.filter((p) => p.categoryId === c.id))}</span>
+              </ListItem>
             ))}
           </ul>
           <p className="caption after">Tap a category to view, rename or delete it.</p>
@@ -79,7 +52,6 @@ export default function CategoriesPage({ nav }: { nav: Nav }) {
 
 function describe(products: Product[]) {
   if (products.length === 0) return 'No products yet';
-  const pcs = products.reduce((t, p) => t + p.stock, 0);
-  const count = `${products.length} ${products.length === 1 ? 'product' : 'products'}`;
-  return `${count} · ${pcs === 0 ? 'out of stock' : `${pcs} ${pcs === 1 ? 'pc' : 'pcs'} available`}`;
+  const pcs = totalStock(products);
+  return `${countOf(products.length, 'product')} · ${pcs === 0 ? 'out of stock' : `${countOf(pcs, 'pc')} available`}`;
 }

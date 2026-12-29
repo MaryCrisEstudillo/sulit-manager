@@ -1,24 +1,21 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { MoneyInput, Switch } from '../components/Fields';
+import { DateInput, MoneyInput, SaveButton, Switch } from '../components/Fields';
 import Header from '../components/Header';
+import Missing from '../components/Missing';
 import { EXPENSE_PICKS, db, type Expense } from '../db';
-import { ask, tell } from '../lib/dialog';
+import { askToDelete } from '../lib/dialog';
 import { toInput, toNumber } from '../lib/money';
 import { saveExpense } from '../lib/records';
 import { todayISO } from '../lib/time';
+import { useSaving } from '../lib/useSaving';
 import type { Nav } from '../nav';
 
 export default function ExpenseFormPage({ id, nav }: { id?: number; nav: Nav }) {
   const data = useLiveQuery(async () => ({ expense: id ? await db.expenses.get(id) : undefined }), [id]);
   if (!data) return null;
   if (id && !data.expense) {
-    return (
-      <>
-        <Header title="Edit expense" back="Back" onBack={nav.back} />
-        <p className="empty">This expense was deleted.</p>
-      </>
-    );
+    return <Missing title="Edit expense" text="This expense was deleted." onBack={nav.back} />;
   }
   return <ExpenseForm id={id} expense={data.expense} nav={nav} />;
 }
@@ -29,27 +26,20 @@ function ExpenseForm({ id, expense, nav }: { id?: number; expense?: Expense; nav
   const [date, setDate] = useState(expense?.date ?? todayISO());
   const [oneTime, setOneTime] = useState(expense?.oneTime ?? false);
   const [notes, setNotes] = useState(expense?.notes ?? '');
-  const [saving, setSaving] = useState(false);
+  const [saving, save] = useSaving();
   const ready = name.trim() !== '' && toNumber(amount) > 0 && date !== '';
 
-  async function onSubmit(e: React.FormEvent) {
+  function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!ready || saving) return;
-    setSaving(true);
-    try {
+    if (!ready) return;
+    void save(async () => {
       await saveExpense(id, { name: name.trim(), amount: toNumber(amount), date, oneTime, notes: notes.trim() });
       nav.back();
-    } catch (err) {
-      void tell('Could not save: ' + (err as Error).message);
-      setSaving(false);
-    }
+    });
   }
 
-  async function onDelete() {
-    if (!(await ask(`Delete this expense (${name})? This can't be undone.`))) return;
-    await db.expenses.delete(id!);
-    nav.back();
-  }
+  const onDelete = () =>
+    askToDelete(`Delete this expense (${name})? This can't be undone.`, () => db.expenses.delete(id!), nav.back);
 
   return (
     <>
@@ -74,7 +64,7 @@ function ExpenseForm({ id, expense, nav }: { id?: number; expense?: Expense; nav
         </label>
         <label>
           Date
-          <input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} required />
+          <DateInput value={date} onChange={setDate} />
         </label>
         <Switch
           label="One-time buy"
@@ -86,9 +76,7 @@ function ExpenseForm({ id, expense, nav }: { id?: number; expense?: Expense; nav
           Notes
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
         </label>
-        <button className="primary block" type="submit" disabled={saving || !ready}>
-          {saving ? 'Saving…' : id ? 'Save changes' : 'Save expense'}
-        </button>
+        <SaveButton saving={saving} editing={Boolean(id)} create="Save expense" disabled={!ready} />
         {id && (
           <button type="button" className="danger block" onClick={onDelete}>
             Delete expense

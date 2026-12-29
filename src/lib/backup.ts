@@ -70,7 +70,9 @@ export async function buildBackup(): Promise<BackupFile> {
   };
 }
 
-/** Save a backup file. Returns false if the share sheet was closed without saving. */
+const markBackedUp = () => db.settings.put({ key: settingKeys.lastBackup, value: Date.now() });
+
+/** Save a backup file. Closing the share sheet without saving doesn't count as a backup. */
 export async function exportJSON() {
   const filename = `sulit-manager-backup-${todayISO()}.json`;
   const file = new File([JSON.stringify(await buildBackup())], filename, { type: 'application/json' });
@@ -82,7 +84,7 @@ export async function exportJSON() {
       await navigator.share({ files: [file], title: filename });
       shared = true;
     } catch (err) {
-      if ((err as Error).name === 'AbortError') return false;
+      if ((err as Error).name === 'AbortError') return;
     }
   }
   if (!shared) {
@@ -93,8 +95,7 @@ export async function exportJSON() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000); // revoking immediately can cancel Safari downloads
   }
-  await db.settings.put({ key: settingKeys.lastBackup, value: Date.now() });
-  return true;
+  await markBackedUp();
 }
 
 /** Replace everything with the contents of a backup file. Returns how many records were restored. */
@@ -129,7 +130,7 @@ export async function importJSON(text: string) {
     await db.ideaPhotos.bulkAdd(ideaPhotos);
     await db.settings.bulkPut(data.settings);
     // What's on the phone now is exactly what's in the file
-    await db.settings.put({ key: settingKeys.lastBackup, value: Date.now() });
+    await markBackedUp();
   });
   return { products: data.products.length, sales: data.sales.length, ideas: data.ideas?.length ?? 0 };
 }

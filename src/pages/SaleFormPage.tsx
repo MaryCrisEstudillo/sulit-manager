@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Choices, MoneyInput, Stepper, Summary } from '../components/Fields';
+import CategoryOptions from '../components/CategoryOptions';
+import { Choices, DateInput, MoneyInput, SaveButton, Stepper, Summary } from '../components/Fields';
 import Header from '../components/Header';
-import { NO_CATEGORY, SOLD_ON, db, type Category, type Product, type Sale, type SoldOn } from '../db';
-import { ask, tell } from '../lib/dialog';
+import Missing from '../components/Missing';
+import { SOLD_ON, db, type Category, type Product, type Sale, type SoldOn } from '../db';
+import { categoryKey, loadCategories } from '../lib/categories';
+import { askToDelete } from '../lib/dialog';
 import { peso, toInput, toNumber, totalExpense } from '../lib/money';
 import { deleteSale, saveSale } from '../lib/records';
 import { saleCost, saleProfit, saleTotal } from '../lib/reports';
+import { byTitle } from '../lib/text';
 import { todayISO } from '../lib/time';
+import { useSaving } from '../lib/useSaving';
 import type { Nav } from '../nav';
-
-const NONE = 'none';
 
 interface Loaded {
   sale?: Sale;
@@ -24,25 +27,22 @@ export default function SaleFormPage({ id, productId, nav }: { id?: number; prod
     const [sale, products, categories, last] = await Promise.all([
       id ? db.sales.get(id) : undefined,
       db.products.toArray(),
-      db.categories.orderBy('name').toArray(),
+      loadCategories(),
       db.sales.orderBy('id').last(),
     ]);
-    products.sort((a, b) => a.title.localeCompare(b.title));
+    products.sort(byTitle);
     return { sale, products, categories, lastSoldOn: last?.soldOn ?? 'Store' };
   }, [id]);
   if (!data) return null;
 
-  if (id ? !data.sale : data.products.length === 0) {
+  if (id && !data.sale) return <Missing title="Edit sale" text="This sale was deleted." onBack={nav.back} />;
+  if (!id && data.products.length === 0) {
     return (
-      <>
-        <Header title={id ? 'Edit sale' : 'Record a sale'} back="Back" onBack={nav.back} />
-        <p className="empty">{id ? 'This sale was deleted.' : 'Add a product first, then record its sales here.'}</p>
-        {!id && (
-          <button type="button" className="primary block" onClick={() => nav.replace({ name: 'productForm' })}>
-            + Add a product
-          </button>
-        )}
-      </>
+      <Missing title="Record a sale" text="Add a product first, then record its sales here." onBack={nav.back}>
+        <button type="button" className="primary block" onClick={() => nav.replace({ name: 'productForm' })}>
+          + Add a product
+        </button>
+      </Missing>
     );
   }
   return <SaleForm id={id} startWith={productId} nav={nav} {...data} />;
@@ -65,7 +65,7 @@ function SaleForm({
   const [price, setPrice] = useState(toInput(sale?.price ?? start?.sellPrice ?? 0));
   const [soldOn, setSoldOn] = useState<SoldOn>(sale?.soldOn ?? lastSoldOn);
   const [fees, setFees] = useState(toInput(sale?.fees ?? 0));
-  const [saving, setSaving] = useState(false);
+  const [saving, save] = useSaving();
 
   const inCategory = (key: string) => products.filter((p) => !key || categoryKey(p) === key);
   const product = products.find((p) => p.id === productId);
@@ -92,25 +92,21 @@ function SaleForm({
     pickProduct(choices.length === 1 ? choices[0] : undefined);
   }
 
-  async function onSubmit(e: React.FormEvent) {
+  function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!productId || pcs < 1 || !date || saving) return;
-    setSaving(true);
-    try {
+    if (!productId || pcs < 1 || !date) return;
+    void save(async () => {
       await saveSale(id, { date, productId, qty: pcs, price: amounts.price, fees: amounts.fees, soldOn });
       nav.back();
-    } catch (err) {
-      void tell('Could not save: ' + (err as Error).message);
-      setSaving(false);
-    }
+    });
   }
 
-  async function onDelete() {
-    if (!sale) return;
-    if (!(await ask(`Delete this sale of ${sale.title} × ${sale.qty}? The pcs go back to your available stock.`))) return;
-    await deleteSale(sale.id!);
-    nav.back();
-  }
+  const onDelete = () =>
+    askToDelete(
+      `Delete this sale of ${sale!.title} × ${sale!.qty}? The pcs go back to your available stock.`,
+      () => deleteSale(id!),
+      nav.back,
+    );
 
   return (
     <>
@@ -118,19 +114,14 @@ function SaleForm({
       <form className="form" onSubmit={onSubmit}>
         <label>
           Date sold
-          <input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} required />
+          <DateInput value={date} onChange={setDate} />
         </label>
 
         <label>
           Category
           <select value={category} onChange={(e) => pickCategory(e.target.value)}>
             <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-            {products.some((p) => !p.categoryId) && <option value={NONE}>{NO_CATEGORY}</option>}
+            <CategoryOptions categories={categories} uncategorized={products.some((p) => !p.categoryId)} />
           </select>
         </label>
 
@@ -184,9 +175,7 @@ function SaleForm({
           total={{ label: 'Profit', value: peso(profit), good: profit >= 0 }}
         />
 
-        <button className="primary block" type="submit" disabled={saving || !productId || pcs < 1}>
-          {saving ? 'Saving…' : id ? 'Save changes' : 'Save sale'}
-        </button>
+        <SaveButton saving={saving} editing={Boolean(id)} create="Save sale" disabled={!productId || pcs < 1} />
         {id && (
           <div className="field">
             <button type="button" className="danger block" onClick={onDelete}>
@@ -199,8 +188,6 @@ function SaleForm({
     </>
   );
 }
-
-const categoryKey = (p: Product) => (p.categoryId ? String(p.categoryId) : NONE);
 
 function StockNote({ available, pcs }: { available: number; pcs: number }) {
   if (pcs > available) {

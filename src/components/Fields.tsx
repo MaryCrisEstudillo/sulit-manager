@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { cleanMoney } from '../lib/money';
+import { cleanDigits } from '../lib/text';
+import { todayISO } from '../lib/time';
 
 /** Peso amount, kept as text while typing. */
 export function MoneyInput({
@@ -22,6 +24,30 @@ export function MoneyInput({
       onChange={(e) => onChange(cleanMoney(e.target.value))}
       {...rest}
     />
+  );
+}
+
+/** Date box. Future dates can't be picked. */
+export function DateInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return <input type="date" value={value} max={todayISO()} onChange={(e) => onChange(e.target.value)} required />;
+}
+
+/** The main button at the end of a form. `create` is its text for a new record. */
+export function SaveButton({
+  saving,
+  editing,
+  create,
+  disabled = false,
+}: {
+  saving: boolean;
+  editing: boolean;
+  create: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button className="primary block" type="submit" disabled={saving || disabled}>
+      {saving ? 'Saving…' : editing ? 'Save changes' : create}
+    </button>
   );
 }
 
@@ -51,7 +77,7 @@ export function Stepper({
           autoComplete="off"
           aria-label={label}
           value={value}
-          onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          onChange={(e) => onChange(cleanDigits(e.target.value, 6))}
           onBlur={() => onChange(String(Math.max(min, n)))}
         />
         <button type="button" aria-label="One more" onClick={() => onChange(String(n + 1))}>

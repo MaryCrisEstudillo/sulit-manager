@@ -26,4 +26,11 @@ const open = (message: string, action?: string) =>
 /** "Delete this?" → true when the red button is tapped. */
 export const ask = (message: string, action = 'Delete') => open(message, action);
 
+/** Ask first. If yes, delete, then do `done` (usually leaving the page). */
+export async function askToDelete(message: string, remove: () => Promise<unknown>, done: () => void) {
+  if (!(await ask(message))) return;
+  await remove();
+  done();
+}
+
 export const tell = (message: string) => open(message);

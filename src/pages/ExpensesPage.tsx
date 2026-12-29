@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import Header from '../components/Header';
+import ListItem from '../components/ListItem';
 import MonthNav from '../components/MonthNav';
 import { peso } from '../lib/money';
 import { damageLoss, minimumPercent, monthReport } from '../lib/reports';
@@ -42,32 +43,28 @@ export default function ExpensesPage({ month = currentMonth(), nav }: { month?: 
               <ul className="list">
                 {r.otherRows.map((x) =>
                   x.kind === 'expense' ? (
-                    <li key={`e${x.row.id}`}>
-                      <button type="button" onClick={() => nav.go({ name: 'expenseForm', id: x.row.id })}>
-                        <span className="main">
-                          <span className="name">{x.row.name}</span>
-                          <span className="sub">
-                            {formatDate(x.date)}
-                            {x.row.oneTime && <span className="pill custom">One-time</span>}
-                          </span>
-                        </span>
-                        <span className="amount">{peso(x.row.amount)}</span>
-                      </button>
-                    </li>
+                    <ListItem
+                      key={`e${x.row.id}`}
+                      name={x.row.name}
+                      side={<span className="amount">{peso(x.row.amount)}</span>}
+                      onClick={() => nav.go({ name: 'expenseForm', id: x.row.id })}
+                    >
+                      <span className="sub">
+                        {formatDate(x.date)}
+                        {x.row.oneTime && <span className="pill custom">One-time</span>}
+                      </span>
+                    </ListItem>
                   ) : (
-                    <li key={`d${x.row.id}`}>
-                      <button type="button" onClick={() => nav.go({ name: 'damageForm', id: x.row.id })}>
-                        <span className="main">
-                          <span className="name">
-                            {x.row.title} × {x.row.qty}
-                          </span>
-                          <span className="sub">
-                            {formatDate(x.date)} <span className="pill handmade">Damaged</span>
-                          </span>
-                        </span>
-                        <span className="amount">{peso(damageLoss(x.row))}</span>
-                      </button>
-                    </li>
+                    <ListItem
+                      key={`d${x.row.id}`}
+                      name={`${x.row.title} × ${x.row.qty}`}
+                      side={<span className="amount">{peso(damageLoss(x.row))}</span>}
+                      onClick={() => nav.go({ name: 'damageForm', id: x.row.id })}
+                    >
+                      <span className="sub">
+                        {formatDate(x.date)} <span className="pill handmade">Damaged</span>
+                      </span>
+                    </ListItem>
                   ),
                 )}
               </ul>

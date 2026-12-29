@@ -19,7 +19,7 @@ export type View =
 export interface Nav {
   /** Open a page. The phone's back button or swipe returns from it. */
   go: (view: View) => void;
-  /** Swap the current page, so Back skips it (used after saving a new product). */
+  /** Swap the current page, so Back skips it (after saving a new product, or when switching months or Products/Ideas). */
   replace: (view: View) => void;
   back: () => void;
 }

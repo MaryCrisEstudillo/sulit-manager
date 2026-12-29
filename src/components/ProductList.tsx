@@ -1,6 +1,9 @@
-import { LOW_STOCK, type Product } from '../db';
+import { LOW_STOCK, NO_CATEGORY, type Product } from '../db';
+import { nameIn } from '../lib/categories';
 import { peso, profitEach } from '../lib/money';
+import { countOf } from '../lib/text';
 import type { Nav } from '../nav';
+import ListItem from './ListItem';
 
 export default function ProductList({
   products,
@@ -15,13 +18,10 @@ export default function ProductList({
   return (
     <ul className="list">
       {products.map((p) => (
-        <li key={p.id}>
-          <button type="button" onClick={() => nav.go({ name: 'product', id: p.id! })}>
-            <span className="main">
-              <span className="name">{p.title}</span>
-              {categoryNames && <span className="sub">{categoryNames.get(p.categoryId ?? 0) ?? 'No category'}</span>}
-              <TypePills types={p.types} />
-            </span>
+        <ListItem
+          key={p.id}
+          name={p.title}
+          side={
             <span className="side">
               <span className="amount">
                 {peso(p.sellPrice)} <small>(srp)</small>
@@ -29,8 +29,12 @@ export default function ProductList({
               {categoryNames && <Profit value={profitEach(p)} />}
               <Stock pcs={p.stock} />
             </span>
-          </button>
-        </li>
+          }
+          onClick={() => nav.go({ name: 'product', id: p.id! })}
+        >
+          {categoryNames && <span className="sub">{nameIn(categoryNames, p.categoryId) || NO_CATEGORY}</span>}
+          <TypePills types={p.types} />
+        </ListItem>
       ))}
     </ul>
   );
@@ -60,11 +64,6 @@ export function Profit({ value }: { value: number }) {
 
 function Stock({ pcs }: { pcs: number }) {
   if (pcs === 0) return <span className="stock low">Out of stock</span>;
-  return pcs <= LOW_STOCK ? (
-    <span className="stock low">
-      {pcs} {pcs === 1 ? 'pc' : 'pcs'} left
-    </span>
-  ) : (
-    <span className="stock">{pcs} pcs</span>
-  );
+  if (pcs <= LOW_STOCK) return <span className="stock low">{countOf(pcs, 'pc')} left</span>;
+  return <span className="stock">{countOf(pcs, 'pc')}</span>;
 }

@@ -17,8 +17,7 @@ export const currentMonth = () => monthOf(todayISO());
 /** "2026-12", 1 → "2027-01"; "2026-01", -1 → "2025-12" */
 export function addMonths(month: string, count: number) {
   const [y, m] = month.split('-').map(Number);
-  const d = new Date(y, m - 1 + count, 1);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  return monthOf(isoFromTs(new Date(y, m - 1 + count, 1).getTime()));
 }
 
 /** "2026-11" → "November" (or "November 2026" with year) */
@@ -31,6 +30,9 @@ export function monthName(month: string, withYear = false) {
 
 /** "2026-11" → "Nov" */
 export const monthShort = (month: string) => monthName(month).slice(0, 3);
+
+/** "2026-11" → "Nov 2026" */
+export const monthLabel = (month: string) => `${monthShort(month)} ${month.slice(0, 4)}`;
 
 /** "2026-11-06" → "Nov 6" (or "Nov 6, 2026" with year) */
 export function formatDate(iso: string, withYear = false) {

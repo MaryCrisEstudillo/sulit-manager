@@ -1,24 +1,24 @@
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import DemoBanner from '../components/DemoBanner';
 import InstallBanner from '../components/InstallBanner';
 import ProductList from '../components/ProductList';
 import SearchBox from '../components/SearchBox';
 import Stats from '../components/Stats';
 import { db } from '../db';
 import { backupReminder, exportJSON, importJSON, snoozeBackupReminder } from '../lib/backup';
+import { categoryNames, nameIn } from '../lib/categories';
 import { ask, tell } from '../lib/dialog';
 import { peso } from '../lib/money';
 import { monthReport } from '../lib/reports';
 import { matchesProduct } from '../lib/search';
-import { addMonths, currentMonth, formatDate, isoFromTs, monthName, monthShort, todayISO } from '../lib/time';
+import { countOf } from '../lib/text';
+import { addMonths, currentMonth, formatDate, isoFromTs, monthLabel, monthName, monthShort, todayISO } from '../lib/time';
 import { useRemembered } from '../lib/useRemembered';
 import type { Nav } from '../nav';
 
 const PREVIEW_COUNT = 5;
 
 async function onExport() {
-  if (import.meta.env.MODE === 'demo') return void tell('Backup works in the installed app. It is turned off in this test version.');
   try {
     await exportJSON();
   } catch (err) {
@@ -34,19 +34,19 @@ export default function HomePage({ nav }: { nav: Nav }) {
       db.categories.toArray(),
       db.ideas.count(),
     ]);
-    return { products, names: new Map(categories.map((c) => [c.id!, c.name])), ideas };
+    return { products, names: categoryNames(categories), ideas };
   }, []);
   if (!data) return null;
 
   const { products, names, ideas } = data;
   const searching = query.trim() !== '';
   const shown = searching
-    ? products.filter((p) => matchesProduct(query, p, names.get(p.categoryId ?? 0) ?? ''))
+    ? products.filter((p) => matchesProduct(query, p, nameIn(names, p.categoryId)))
     : products.slice(0, PREVIEW_COUNT);
 
   return (
     <>
-      {import.meta.env.MODE === 'demo' ? <DemoBanner /> : <InstallBanner />}
+      <InstallBanner />
       <header className="bar">
         <h1>Sulit Crafts</h1>
         <span className="muted">{formatDate(todayISO(), true)}</span>
@@ -66,7 +66,7 @@ export default function HomePage({ nav }: { nav: Nav }) {
         <>
           <SearchBox label="Search products" value={query} onChange={setQuery} />
           <p className="caption">
-            {searching ? `${shown.length} ${shown.length === 1 ? 'product' : 'products'} found` : 'Recently updated'}
+            {searching ? `${countOf(shown.length, 'product')} found` : 'Recently updated'}
           </p>
           <ProductList products={shown} nav={nav} />
           <button type="button" className="wide" onClick={() => nav.go({ name: 'products' })}>
@@ -108,7 +108,7 @@ function MonthCard({ nav }: { nav: Nav }) {
             </option>
             {past.map((m) => (
               <option key={m} value={m}>
-                {monthShort(m)} {m.slice(0, 4)}
+                {monthLabel(m)}
               </option>
             ))}
           </select>
@@ -122,7 +122,7 @@ function MonthCard({ nav }: { nav: Nav }) {
           { label: 'Sales', value: peso(r.sales) },
           { label: 'Net profit', value: peso(r.net), profit: r.net },
           { label: 'Expenses', value: peso(r.allExpenses) },
-          { label: 'Sold', value: `${r.pcs} ${r.pcs === 1 ? 'pc' : 'pcs'}` },
+          { label: 'Sold', value: countOf(r.pcs, 'pc') },
         ]}
       />
       <div className="two">
@@ -170,7 +170,7 @@ function BackupButtons() {
     if (!(await ask('Importing will replace everything in the app now. Continue?', 'Replace'))) return;
     try {
       const n = await importJSON(await file.text());
-      void tell(`Restored ${n.products} product(s), ${n.sales} sale(s) and ${n.ideas} idea(s).`);
+      void tell(`Restored ${countOf(n.products, 'product')}, ${countOf(n.sales, 'sale')} and ${countOf(n.ideas, 'idea')}.`);
     } catch (err) {
       void tell('Import failed: ' + (err as Error).message);
     }

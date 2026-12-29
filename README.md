@@ -23,7 +23,6 @@ npm install
 npm run dev
 npm test            # unit tests (Vitest)
 npm run lint
-npm run build:test  # test version with sample data, no offline
 ```
 
 ## Project structure
@@ -40,7 +39,10 @@ src/
     time.ts      dates and months
     search.ts    product and idea search
     images.ts    photo compression
+    photos.ts    saved and newly picked photos in a form
+    categories.ts, text.ts   small shared helpers
     dialog.ts    in-app confirm and message boxes
+    useSaving.ts, useRemembered.ts   form saving, searches kept between pages
   components/    shared parts (lists, form fields, tabs…)
   pages/         one file per screen
 ```

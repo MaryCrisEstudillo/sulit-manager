@@ -1,9 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import ListItem from '../components/ListItem';
 import MonthNav from '../components/MonthNav';
 import { Profit } from '../components/ProductList';
+import SalesTable from '../components/SalesTable';
 import { NO_CATEGORY } from '../db';
 import { peso } from '../lib/money';
 import { monthReport, saleProfit, saleTotal, type Group, type MonthReport } from '../lib/reports';
+import { countOf } from '../lib/text';
 import { currentMonth, formatDate } from '../lib/time';
 import type { Nav } from '../nav';
 
@@ -25,10 +28,7 @@ export default function SalesPage({ month = currentMonth(), nav }: { month?: str
           <section className="card lines">
             <div>
               <span>
-                Sales{' '}
-                <small>
-                  ({r.pcs} {r.pcs === 1 ? 'pc' : 'pcs'})
-                </small>
+                Sales <small>({countOf(r.pcs, 'pc')})</small>
               </span>
               <b>{peso(r.sales)}</b>
             </div>
@@ -54,8 +54,8 @@ export default function SalesPage({ month = currentMonth(), nav }: { month?: str
             <p className="empty">No sales recorded this month.</p>
           ) : (
             <>
-              <GroupTable title="By category" first="Category" groups={r.byCategory} report={r} />
-              <GroupTable title="Where it sold" first="Sold on" groups={r.bySoldOn} report={r} />
+              <GroupCard title="By category" first="Category" groups={r.byCategory} report={r} />
+              <GroupCard title="Where it sold" first="Sold on" groups={r.bySoldOn} report={r} />
               <p className="caption after-card">
                 Profit in these tables is after item expenses and seller fees, before other expenses.
               </p>
@@ -64,24 +64,23 @@ export default function SalesPage({ month = currentMonth(), nav }: { month?: str
               <p className="caption">Tap one to edit or delete it</p>
               <ul className="list">
                 {r.saleRows.map((s) => (
-                  <li key={s.id}>
-                    <button type="button" onClick={() => nav.go({ name: 'saleForm', id: s.id })}>
-                      <span className="main">
-                        <span className="name">
-                          {s.title} × {s.qty}
-                        </span>
-                        <span className="sub">
-                          {formatDate(s.date)} · {s.category || NO_CATEGORY} · {s.soldOn}
-                        </span>
-                      </span>
+                  <ListItem
+                    key={s.id}
+                    name={`${s.title} × ${s.qty}`}
+                    side={
                       <span className="side">
                         <span className="amount">
                           {peso(saleTotal(s))} <small>(sold)</small>
                         </span>
                         <Profit value={saleProfit(s)} />
                       </span>
-                    </button>
-                  </li>
+                    }
+                    onClick={() => nav.go({ name: 'saleForm', id: s.id })}
+                  >
+                    <span className="sub">
+                      {formatDate(s.date)} · {s.category || NO_CATEGORY} · {s.soldOn}
+                    </span>
+                  </ListItem>
                 ))}
               </ul>
             </>
@@ -95,48 +94,16 @@ export default function SalesPage({ month = currentMonth(), nav }: { month?: str
   );
 }
 
-function GroupTable({
-  title,
-  first,
-  groups,
-  report,
-}: {
-  title: string;
-  first: string;
-  groups: Group[];
-  report: MonthReport;
-}) {
+function GroupCard({ title, first, groups, report }: { title: string; first: string; groups: Group[]; report: MonthReport }) {
   return (
     <section className="card">
       <h2>{title}</h2>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{first}</th>
-            <th scope="col">Pcs</th>
-            <th scope="col">Sales</th>
-            <th scope="col">Profit</th>
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map((g) => (
-            <tr key={g.name}>
-              <th scope="row">{g.name}</th>
-              <td>{g.pcs}</td>
-              <td>{peso(g.sales)}</td>
-              <td>{peso(g.profit)}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">Total</th>
-            <td>{report.pcs}</td>
-            <td>{peso(report.sales)}</td>
-            <td>{peso(report.salesProfit)}</td>
-          </tr>
-        </tfoot>
-      </table>
+      <SalesTable
+        first={first}
+        last="Profit"
+        rows={groups.map((g) => ({ ...g, key: g.name }))}
+        total={{ pcs: report.pcs, sales: report.sales, profit: report.salesProfit }}
+      />
     </section>
   );
 }

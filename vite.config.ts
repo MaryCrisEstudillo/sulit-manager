@@ -5,12 +5,11 @@ import { VitePWA } from 'vite-plugin-pwa'
 // For GitHub Pages at https://<user>.github.io/<repo>/ set BASE=/<repo>/ when building.
 const base = process.env.BASE ?? '/'
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   base,
   plugins: [
     react(),
-    // The test version (npm run build:test) is a plain page: no install, no offline
-    mode !== 'demo' && VitePWA({
+    VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.png', 'logo-180.png'],
       manifest: {
@@ -30,4 +29,4 @@ export default defineConfig(({ mode }) => ({
       },
     }),
   ],
-}))
+})
