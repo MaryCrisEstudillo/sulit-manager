@@ -50,6 +50,8 @@ src/
 ## Deploy (GitHub Pages)
 Pushing to `main` runs `.github/workflows/deploy.yml`, which builds and deploys to `https://<username>.github.io/<repo>/`. Repo → Settings → Pages → Source must be **GitHub Actions**.
 
+**Icons:** never delete or rename files in `public/`. Phones keep an old copy of the page for a while and still ask for the old names (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png` hold the same logo for that reason).
+
 ## Install
 - **iPhone:** open the URL in **Safari** → Share → **Add to Home Screen**. Always open it from the icon.
 - **Android:** open the URL in **Chrome** → tap **Install** on the in-app banner.
