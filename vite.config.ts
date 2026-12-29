@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => ({
     // The test version (npm run build:test) is a plain page: no install, no offline
     mode !== 'demo' && VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'logo-180.png'],
       manifest: {
         name: 'Sulit Crafts Manager',
         short_name: 'Sulit Manager',
@@ -23,9 +23,9 @@ export default defineConfig(({ mode }) => ({
         background_color: '#f6f6f8',
         theme_color: '#1f3a68',
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'logo-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'logo-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'logo-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),
